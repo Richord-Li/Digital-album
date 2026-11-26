@@ -1,0 +1,32 @@
+# Keil MDK / ARMCC build artifacts
+Listing/
+Output/
+DebugConfig/
+*.uvguix.*
+*.o
+*.d
+*.crf
+*.axf
+*.hex
+*.bin
+*.lnp
+*.map
+*.lst
+*.dep
+*.htm
+*.build_log.htm
+*.scvd
+JLinkLog.txt
+
+# Python & Local Runtime
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.edge-tmp/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

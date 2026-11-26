@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>STM32 Album Studio — 串口后端与协议调试台</title>
+<style>
+  :root {
+    --ground: #f5f5f7;
+    --surface: #ffffff;
+    --surface-subtle: #fbfbfd;
+    --surface-hover: #f5f5f7;
+    --glass-nav: rgba(255, 255, 255, 0.78);
+    --glass-pill: rgba(255, 255, 255, 0.86);
+    --ink: #1d1d1f;
+    --ink-secondary: #6e6e73;
+    --ink-tertiary: #86868b;
+    --hairline: rgba(0, 0, 0, 0.07);
+    --hairline-strong: rgba(0, 0, 0, 0.12);
+    --accent: #0071e3;
+    --accent-hover: #0077ed;
+    --accent-tint: rgba(0, 113, 227, 0.09);
+    --live: #34c759;
+    --warn: #ff9500;
+    --danger: #ff3b30;
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --radius-pill: 999px;
+
+    --shadow-surface: 0 2px 12px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.06);
+    --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04);
+
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; }
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  .shell {
+    display: grid;
+    grid-template-rows: 56px 1fr;
+    height: 100vh;
+  }
+
+  /* ── Liquid Glass Top Nav ── */
+  .nav {
+    position: sticky; top: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px;
+    background: var(--glass-nav);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .nav-left { display: flex; align-items: center; gap: 16px; }
+  .nav-title { font-size: 16px; font-weight: 600; letter-spacing: -0.025em; }
+  .nav-right { display: flex; align-items: center; gap: 8px; }
+
+  /* ── Segmented Control ── */
+  .segmented {
+    display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+    padding: 2px; border-radius: 9px;
+    background: rgba(0, 0, 0, 0.055); gap: 2px;
+  }
+  .seg-item {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 26px; padding: 0 11px; border: none; border-radius: 7px;
+    background: transparent; color: var(--ink-secondary);
+    font-family: inherit; font-size: 12px; font-weight: 500;
+    text-decoration: none; cursor: pointer; white-space: nowrap;
+    transition: all 0.18s var(--ease-spring);
+  }
+  .seg-item:hover { color: var(--ink); }
+  .seg-item.active {
+    background: var(--surface); color: var(--ink);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.06);
+  }
+
+  /* ── Controls ── */
+  .select, .input {
+    height: 32px; padding: 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--hairline-strong);
+    background: var(--surface); color: var(--ink);
+    font-family: inherit; font-size: 12.5px; outline: none;
+    transition: border-color 0.18s, box-shadow 0.18s;
+  }
+  .select:focus, .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 32px; padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--hairline-strong);
+    background: var(--surface); color: var(--ink);
+    font-family: inherit; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; user-select: none; white-space: nowrap;
+    transition: background-color 0.16s, transform 0.12s var(--ease-spring);
+  }
+  .btn:hover { background: var(--surface-hover); }
+  .btn:active { transform: scale(0.97); }
+  .btn svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.75; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-ghost { border-color: transparent; background: transparent; color: var(--ink-secondary); }
+  .btn-ghost:hover { background: rgba(0, 0, 0, 0.045); color: var(--ink); }
+  .btn-pill { border-radius: var(--radius-pill); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+  .btn-icon { width: 32px; padding: 0; }
+
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; padding: 0 11px; border-radius: var(--radius-pill);
+    background: rgba(0, 0, 0, 0.04); font-size: 12px; font-weight: 500; color: var(--ink-secondary);
+  }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.18); }
+
+  /* ── 3-Column Operate Grid ── */
+  .main {
+    display: grid;
+    grid-template-columns: 296px 1fr 312px;
+    gap: 18px;
+    padding: 18px 24px 20px;
+    min-height: 0;
+  }
+
+  .surface-panel {
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-surface);
+    display: flex; flex-direction: column;
+    min-height: 0; overflow: hidden;
+  }
+  .surface-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .surface-title { font-size: 13.5px; font-weight: 600; letter-spacing: -0.015em; }
+  .surface-body { flex: 1; overflow-y: auto; min-height: 0; }
+  .surface-body::-webkit-scrollbar { width: 6px; }
+  .surface-body::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.12); border-radius: 3px; }
+
+  .group {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--hairline);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .group:last-child { border-bottom: none; }
+  .group-head { display: flex; align-items: center; justify-content: space-between; }
+  .group-label { font-size: 12px; font-weight: 600; color: var(--ink); }
+  .group-meta { font-size: 11.5px; color: var(--ink-secondary); }
+
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+  /* Quick Command Chips */
+  .cmd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .cmd-chip {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 30px; padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--hairline-strong);
+    background: var(--surface);
+    color: var(--ink); font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s var(--ease-spring);
+  }
+  .cmd-chip:hover { background: var(--accent-tint); border-color: rgba(0, 113, 227, 0.3); color: var(--accent); }
+  .cmd-chip:active { transform: scale(0.97); }
+  .cmd-chip span { font-size: 10.5px; color: var(--ink-tertiary); }
+
+  /* ── Center: Unified Protocol Stream ── */
+  .metrics-strip {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    border-bottom: 1px solid var(--hairline);
+    background: var(--surface-subtle);
+  }
+  .metric-cell {
+    padding: 12px 14px;
+    border-right: 1px solid var(--hairline);
+  }
+  .metric-cell:last-child { border-right: none; }
+  .metric-k { font-size: 11px; color: var(--ink-secondary); }
+  .metric-v { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); margin-top: 2px; }
+
+  .stream-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .stream-body {
+    flex: 1; overflow-y: auto; padding: 6px 0;
+    font-family: var(--font-mono); font-size: 12px;
+  }
+  .stream-body::-webkit-scrollbar { width: 6px; }
+  .stream-body::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.12); border-radius: 3px; }
+
+  .frame-row {
+    display: grid;
+    grid-template-columns: 82px 42px 1fr auto;
+    align-items: start;
+    gap: 10px;
+    padding: 7px 16px;
+    border-bottom: 1px solid var(--hairline);
+    transition: background-color 0.12s;
+  }
+  .frame-row:hover { background: var(--surface-hover); }
+  .frame-ts { color: var(--ink-tertiary); font-size: 11px; padding-top: 1px; }
+  .frame-badge {
+    display: inline-flex; justify-content: center;
+    padding: 1px 6px; border-radius: 5px;
+    font-size: 10.5px; font-weight: 600;
+  }
+  .badge-tx { background: var(--accent-tint); color: var(--accent); }
+  .badge-rx { background: rgba(52, 199, 89, 0.12); color: #1f8b3d; }
+  .badge-sys { background: rgba(0, 0, 0, 0.055); color: var(--ink-secondary); }
+  .badge-err { background: rgba(255, 59, 48, 0.12); color: var(--danger); }
+
+  .frame-payload { color: var(--ink); word-break: break-all; }
+  .frame-hex { color: var(--ink-secondary); font-size: 11px; margin-top: 3px; }
+  .frame-len { color: var(--ink-tertiary); font-size: 11px; white-space: nowrap; }
+
+  .send-dock {
+    padding: 12px 16px;
+    border-top: 1px solid var(--hairline);
+    background: var(--surface-subtle);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+
+  /* ── Right: Backend Diagnostics & MIRROR Frame Inspector ── */
+  .kv-list { display: flex; flex-direction: column; }
+  .kv-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 12.5px;
+  }
+  .kv-row:last-child { border-bottom: none; }
+  .kv-k { color: var(--ink-secondary); }
+  .kv-v { color: var(--ink); font-weight: 500; }
+
+  .frame-diagram {
+    display: grid;
+    grid-template-columns: 52px 72px 1fr 52px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 10px;
+    overflow: hidden;
+    text-align: center;
+    font-size: 10.5px;
+  }
+  .fd-cell {
+    padding: 7px 4px;
+    border-right: 1px solid var(--hairline);
+    background: var(--surface-subtle);
+  }
+  .fd-cell:last-child { border-right: none; }
+  .fd-cell strong { display: block; font-size: 11px; color: var(--ink); margin-bottom: 2px; }
+  .fd-cell span { color: var(--ink-secondary); }
+  .fd-cell.accent { background: var(--accent-tint); }
+  .fd-cell.accent strong { color: var(--accent); }
+
+  .mirror-thumb-box {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px; border-radius: 12px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--hairline);
+  }
+  .mirror-thumb {
+    width: 60px; height: 80px; border-radius: 6px;
+    background: #1c1c1e; object-fit: cover;
+    border: 1px solid var(--hairline-strong);
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- 顶部液态玻璃导航栏 -->
+  <header class="nav">
+    <div class="nav-left">
+      <span class="nav-title">STM32 Album Studio</span>
+      <div class="segmented" role="navigation" aria-label="页面切换">
+        <a class="seg-item" href="index.html">相册工作台</a>
+        <a class="seg-item active" href="serial_console.html">串口后端</a>
+      </div>
+    </div>
+
+    <div class="nav-right">
+      <div class="status-pill">
+        <span class="live-dot" id="srvDot"></span>
+        <span class="mono" id="srvAddr">127.0.0.1:8765</span>
+      </div>
+      <button class="btn btn-sm" onclick="exportLogs()">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        导出日志
+      </button>
+      <button class="btn btn-primary btn-pill btn-sm" id="btnConn" onclick="toggleConnect()">连接串口</button>
+    </div>
+  </header>
+
+  <!-- 三栏工作区 -->
+  <main class="main">
+    <!-- 左栏：串口硬件配置 + 快捷协议指令集 -->
+    <aside class="surface-panel" aria-label="串口参数与指令集">
+      <div class="surface-head">
+        <span class="surface-title">链路配置</span>
+        <button class="btn btn-ghost btn-sm" onclick="scanPorts()">扫描端口</button>
+      </div>
+      <div class="surface-body">
+        <div class="group">
+          <div class="row-between">
+            <span class="group-meta">串口设备</span>
+            <select class="select" id="selPort" style="width:168px;">
+              <option value="COM3">COM3 · CH340 串口</option>
+            </select>
+          </div>
+          <div class="row-between">
+            <span class="group-meta">波特率</span>
+            <select class="select mono" id="selBaud" style="width:168px;">
+              <option value="115200" selected>115200 bps (默认)</option>
+              <option value="230400">230400 bps</option>
+              <option value="460800">460800 bps</option>
+              <option value="9600">9600 bps</option>
+            </select>
+          </div>
+          <div class="row-between">
+            <span class="group-meta">帧格式与编码</span>
+            <span class="mono" style="font-size:12px;color:var(--ink);">8N1 · GB2312</span>
+          </div>
+          <div class="row-between">
+            <span class="group-meta">行尾终止符</span>
+            <select class="select mono" id="selLineEnd" style="width:168px;">
+              <option value="\r\n" selected>CRLF (\r\n)</option>
+              <option value="\n">LF (\n)</option>
+              <option value="">无终止符 (200ms超时)</option>
+            </select>
+          </div>
+          <label class="row-between" style="cursor:pointer;">
+            <span class="group-meta">连接后自动同步 FatFs 时间</span>
+            <input type="checkbox" id="chkAutoTime" checked style="accent-color:var(--accent);" />
+          </label>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <span class="group-label">系统与文件指令</span>
+            <span class="group-meta">点击即发</span>
+          </div>
+          <div class="cmd-grid">
+            <button class="cmd-chip" onclick="sendProtocol('状态')">状态 <span>JSON</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('帮助')">帮助 <span>HELP</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('列表 0')">列表 0 <span>SD</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('信息')">信息 <span>META</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('上一张')">上一张 <span>PREV</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('下一张')">下一张 <span>NEXT</span></button>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <span class="group-label">图像与镜像指令</span>
+            <span class="group-meta">GB2312</span>
+          </div>
+          <div class="cmd-grid">
+            <button class="cmd-chip" onclick="sendProtocol('特效 灰度')">特效 灰度 <span>FX</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('特效 原图')">特效 原图 <span>FX</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('缩放 2.0')">缩放 2.0 <span>ZOOM</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('镜像 2')">镜像 2 <span>BIN</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('截屏 sc_01.bmp')">截屏 <span>BMP</span></button>
+            <button class="cmd-chip" onclick="syncTimeNow()">同步时间 <span>RTC</span></button>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <span class="group-label">涂鸦遥控指令</span>
+            <span class="group-meta">GRAFFITI</span>
+          </div>
+          <div class="cmd-grid">
+            <button class="cmd-chip" onclick="sendProtocol('涂鸦')">进入涂鸦 <span>ON</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('涂鸦 关')">保存退出 <span>OFF</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('画笔 颜色 红')">红色画笔 <span>PEN</span></button>
+            <button class="cmd-chip" onclick="sendProtocol('画笔 粗细 4')">粗细 4px <span>SIZE</span></button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 中栏：核心数据流与协议监视台 -->
+    <section class="surface-panel" aria-label="串口协议监视器">
+      <div class="metrics-strip">
+        <div class="metric-cell">
+          <div class="metric-k">发送字节 (TX)</div>
+          <div class="metric-v mono" id="mTxBytes">128 B</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-k">接收字节 (RX)</div>
+          <div class="metric-v mono" id="mRxBytes">39.2 KB</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-k">协议帧数</div>
+          <div class="metric-v mono" id="mFrames">14</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-k">MIRROR 帧</div>
+          <div class="metric-v mono" id="mMirror">1</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-k">后端运行</div>
+          <div class="metric-v mono" id="mUptime">00:04:12</div>
+        </div>
+      </div>
+
+      <div class="stream-toolbar">
+        <div class="row">
+          <div class="segmented">
+            <button class="seg-item" id="viewTextBtn" onclick="setViewMode('text')">GB2312 文本</button>
+            <button class="seg-item" id="viewHexBtn" onclick="setViewMode('hex')">HEX 报文</button>
+            <button class="seg-item active" id="viewDualBtn" onclick="setViewMode('dual')">双栏对照</button>
+          </div>
+          <select class="select" id="filterDir" onchange="renderStream()" style="width:94px;">
+            <option value="all">全部方向</option>
+            <option value="tx">仅发送 TX</option>
+            <option value="rx">仅接收 RX</option>
+            <option value="err">仅错误</option>
+          </select>
+        </div>
+        <div class="row">
+          <input class="input" type="text" id="filterKw" placeholder="过滤日志..." oninput="renderStream()" style="width:140px;height:28px;" />
+          <button class="btn btn-ghost btn-sm" id="btnPause" onclick="togglePause()">暂停</button>
+          <button class="btn btn-ghost btn-sm" onclick="clearLogs()">清空</button>
+        </div>
+      </div>
+
+      <div class="stream-body" id="streamBody"></div>
+
+      <div class="send-dock">
+        <div class="row">
+          <div class="segmented" style="width:128px;">
+            <button class="seg-item active" id="sendTextBtn" onclick="setSendHex(false)">文本</button>
+            <button class="seg-item" id="sendHexBtn" onclick="setSendHex(true)">HEX</button>
+          </div>
+          <input class="input mono" type="text" id="rawInput" style="flex:1;" placeholder="输入 GB2312 指令（例如：查看 pic1.bmp 或 特效 灰度）..." />
+          <button class="btn btn-primary" onclick="sendFromInput()">发送指令</button>
+        </div>
+        <div class="row-between" style="font-size:11.5px;color:var(--ink-secondary);">
+          <label class="row" style="gap:6px;cursor:pointer;">
+            <input type="checkbox" id="chkLoop" onchange="toggleLoopSend()" style="accent-color:var(--accent);" />
+            <span>定时循环发送</span>
+            <input class="input mono" type="number" id="loopMs" value="1000" min="200" max="60000" style="width:72px;height:24px;font-size:11.5px;" />
+            <span>ms</span>
+          </label>
+          <span class="mono">编码预览: <strong id="gbPreview" style="color:var(--ink);">GB2312 + CRLF</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右栏：后端服务诊断 & MIRROR 二进制帧检查器 -->
+    <aside class="surface-panel" aria-label="后端服务与帧解析诊断">
+      <div class="surface-head">
+        <span class="surface-title">后端诊断与帧解析</span>
+        <span class="group-meta mono">v4.1</span>
+      </div>
+      <div class="surface-body">
+        <div class="group">
+          <div class="group-head">
+            <span class="group-label">HTTP 桥接服务状态</span>
+            <span class="group-meta" style="color:#1f8b3d;font-weight:500;">健康</span>
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-k">监听地址</span><span class="kv-v mono">127.0.0.1:8765</span></div>
+            <div class="kv-row"><span class="kv-k">串口驱动</span><span class="kv-v mono">pySerial · 8N1</span></div>
+            <div class="kv-row"><span class="kv-k">图像引擎</span><span class="kv-v mono">Pillow · RGB565 >H</span></div>
+            <div class="kv-row"><span class="kv-k">缓冲区占用</span><span class="kv-v mono" id="diagBuf">6 / 800 条</span></div>
+            <div class="kv-row"><span class="kv-k">最近异常</span><span class="kv-v mono" id="diagErr" style="color:var(--ink-secondary);">无</span></div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <span class="group-label">MIRROR 二进制帧协议</span>
+            <span class="group-meta mono">大端 &gt;H</span>
+          </div>
+          <div class="frame-diagram mono">
+            <div class="fd-cell accent"><strong>AA 55</strong><span>帧头 2B</span></div>
+            <div class="fd-cell"><strong>LEN</strong><span>大端 4B</span></div>
+            <div class="fd-cell"><strong>RGB565</strong><span>W×H×2 B</span></div>
+            <div class="fd-cell accent"><strong>55 AA</strong><span>帧尾 2B</span></div>
+          </div>
+          <div class="mirror-thumb-box">
+            <canvas class="mirror-thumb" id="mirrorThumb" width="60" height="80"></canvas>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:12.5px;font-weight:600;" id="mirRes">120 × 160 px (2×)</div>
+              <div class="mono" style="font-size:11px;color:var(--ink-secondary);margin-top:2px;" id="mirPayload">载荷: 38,400 B</div>
+              <div class="mono" style="font-size:11px;color:var(--ink-secondary);" id="mirTime">解码耗时: 14 ms</div>
+            </div>
+          </div>
+          <button class="btn btn-sm" onclick="sendProtocol('镜像 2')">请求一次 2× 镜像帧</button>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <span class="group-label">REST API 端点</span>
+            <span class="group-meta">本地桥接</span>
+          </div>
+          <div class="kv-list mono" style="font-size:11.5px;">
+            <div class="kv-row"><span class="kv-k">GET /api/ports</span><span class="kv-v">扫描串口</span></div>
+            <div class="kv-row"><span class="kv-k">GET /api/metrics</span><span class="kv-v">状态统计</span></div>
+            <div class="kv-row"><span class="kv-k">GET /api/logs</span><span class="kv-v">增量日志</span></div>
+            <div class="kv-row"><span class="kv-k">POST /api/send_raw</span><span class="kv-v">文本/HEX</span></div>
+            <div class="kv-row"><span class="kv-k">POST /api/convert-bmp</span><span class="kv-v">24位BMP</span></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+const st = {
+  connected: false,
+  backendOnline: false,
+  viewMode: "dual",
+  sendHex: false,
+  paused: false,
+  logSince: 0,
+  loopTimer: null,
+  txBytes: 128,
+  rxBytes: 39240,
+  frames: 6,
+  mirrorFrames: 1,
+  uptimeSec: 252,
+  logs: [
+    { ts: "23:10:01.104", dir: "sys", text: "HTTP 桥接服务已启动于 127.0.0.1:8765 (pySerial + Pillow 就绪)", hex: "", len: 0 },
+    { ts: "23:10:02.418", dir: "tx", text: "状态", hex: "D7 B4 CC AC 0D 0A", len: 6 },
+    { ts: "23:10:02.441", dir: "rx", text: 'OK {"mode":"viewer","file":"0:pic1.bmp","index":0,"total":5,"trans":"fade"}', hex: "4F 4B 20 7B 22 6D 6F 64 65 22 3A 22 76 69 65 77 65 72 22 ...", len: 76 },
+    { ts: "23:10:04.012", dir: "tx", text: "列表 0", hex: "C1 D0 B1 ED 20 30 0D 0A", len: 8 },
+    { ts: "23:10:04.065", dir: "rx", text: 'OK {"page":0,"total":5,"files":[{"name":"pic1.bmp","size":230454},...]}', hex: "4F 4B 20 7B 22 70 61 67 65 22 3A 30 2C 22 74 6F 74 61 6C ...", len: 184 },
+    { ts: "23:10:06.820", dir: "sys", text: "MIRROR 帧解析完成 (120×160, 38400 B, 大端 >H RGB565, 14 ms)", hex: "AA 55 00 00 96 00 ... 55 AA", len: 38408 },
+  ],
+};
+
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
+function fmtBytes(n) { return n >= 1024 ? (n / 1024).toFixed(1) + " KB" : n + " B"; }
+function fmtUptime(sec) {
+  const h = String(Math.floor(sec / 3600)).padStart(2, "0");
+  const m = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
+  const s = String(sec % 60).padStart(2, "0");
+  return `${h}:${m}:${s}`;
+}
+
+function drawDemoThumb() {
+  const c = document.getElementById("mirrorThumb").getContext("2d");
+  const g = c.createLinearGradient(0, 0, 0, 80);
+  g.addColorStop(0, "#1c2541"); g.addColorStop(0.45, "#9d4edd"); g.addColorStop(0.75, "#ff7b54"); g.addColorStop(1, "#141b2d");
+  c.fillStyle = g; c.fillRect(0, 0, 60, 80);
+  c.fillStyle = "#fff1c1"; c.beginPath(); c.arc(30, 34, 10, 0, Math.PI * 2); c.fill();
+  c.fillStyle = "#141b2d";
+  c.beginPath(); c.moveTo(0, 62); c.lineTo(22, 46); c.lineTo(42, 60); c.lineTo(60, 50); c.lineTo(60, 80); c.lineTo(0, 80); c.fill();
+}
+
+function renderStream() {
+  if (st.paused) return;
+  const dirF = document.getElementById("filterDir").value;
+  const kw = document.getElementById("filterKw").value.trim().toLowerCase();
+  const body = document.getElementById("streamBody");
+  body.innerHTML = "";
+  st.logs.forEach(item => {
+    if (dirF !== "all" && item.dir !== dirF) return;
+    if (kw && !item.text.toLowerCase().includes(kw) && !(item.hex || "").toLowerCase().includes(kw)) return;
+    const row = document.createElement("div");
+    row.className = "frame-row";
+    const showText = st.viewMode === "text" || st.viewMode === "dual";
+    const showHex = (st.viewMode === "hex" || st.viewMode === "dual") && item.hex;
+    row.innerHTML = `
+      <span class="frame-ts">${item.ts}</span>
+      <span class="frame-badge badge-${item.dir}">${item.dir.toUpperCase()}</span>
+      <div>
+        ${showText ? `<div class="frame-payload">${escapeHtml(item.text)}</div>` : ""}
+        ${showHex ? `<div class="frame-hex">${escapeHtml(item.hex)}</div>` : ""}
+      </div>
+      <span class="frame-len">${item.len ? item.len + " B" : ""}</span>
+    `;
+    body.appendChild(row);
+  });
+  body.scrollTop = body.scrollHeight;
+  document.getElementById("diagBuf").textContent = `${st.logs.length} / 800 条`;
+}
+
+function updateMetricsUi() {
+  document.getElementById("mTxBytes").textContent = fmtBytes(st.txBytes);
+  document.getElementById("mRxBytes").textContent = fmtBytes(st.rxBytes);
+  document.getElementById("mFrames").textContent = String(st.frames);
+  document.getElementById("mMirror").textContent = String(st.mirrorFrames);
+  document.getElementById("mUptime").textContent = fmtUptime(st.uptimeSec);
+}
+
+function setViewMode(m) {
+  st.viewMode = m;
+  ["text","hex","dual"].forEach(k => document.getElementById("view" + k[0].toUpperCase() + k.slice(1) + "Btn").classList.toggle("active", k === m));
+  renderStream();
+}
+function setSendHex(isHex) {
+  st.sendHex = isHex;
+  document.getElementById("sendTextBtn").classList.toggle("active", !isHex);
+  document.getElementById("sendHexBtn").classList.toggle("active", isHex);
+  document.getElementById("rawInput").placeholder = isHex
+    ? "输入 HEX 字节流（例如：D7 B4 CC AC 0D 0A）..."
+    : "输入 GB2312 指令（例如：查看 pic1.bmp 或 特效 灰度）...";
+  document.getElementById("gbPreview").textContent = isHex ? "RAW HEX 字节流" : "GB2312 + CRLF";
+}
+function togglePause() {
+  st.paused = !st.paused;
+  document.getElementById("btnPause").textContent = st.paused ? "继续" : "暂停";
+  if (!st.paused) renderStream();
+}
+async function clearLogs() {
+  st.logs = [];
+  renderStream();
+  if (st.backendOnline) { try { await fetch("/api/clear_logs", { method: "POST" }); } catch (_) {} }
+}
+
+function pushLocalLog(dir, text, hex = "", len = 0) {
+  const now = new Date();
+  const ts = now.toTimeString().slice(0, 8) + "." + String(now.getMilliseconds()).padStart(3, "0");
+  st.logs.push({ ts, dir, text, hex, len });
+  if (st.logs.length > 800) st.logs.shift();
+  renderStream();
+}
+
+async function sendProtocol(cmd, isHex = false) {
+  const lineEndRaw = document.getElementById("selLineEnd").value;
+  const lineEnd = lineEndRaw === "\\r\\n" ? "\r\n" : (lineEndRaw === "\\n" ? "\n" : "");
+  if (st.backendOnline && st.connected) {
+    try {
+      const r = await fetch("/api/send_raw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd, line_ending: lineEnd, is_hex: isHex }),
+      });
+      const j = await r.json();
+      if (!j.ok) pushLocalLog("err", j.error || "发送失败");
+      return;
+    } catch (e) { pushLocalLog("err", "发送失败: " + e.message); return; }
+  }
+  // 离线演示反馈
+  const bytes = cmd.length * 2 + 2;
+  st.txBytes += bytes; st.frames += 2;
+  pushLocalLog("tx", cmd, "GB2312_ENCODED 0D 0A", bytes);
+  setTimeout(() => {
+    const resp = cmd.startsWith("镜像")
+      ? "OK MIRROR_END (120×160, 38400 B)"
+      : `OK {"echo":"${cmd}","status":"ready"}`;
+    st.rxBytes += resp.length;
+    if (cmd.startsWith("镜像")) st.mirrorFrames++;
+    pushLocalLog("rx", resp, "4F 4B 20 7B ...", resp.length);
+    updateMetricsUi();
+  }, 120);
+}
+
+function sendFromInput() {
+  const el = document.getElementById("rawInput");
+  const v = el.value.trim();
+  if (!v) return;
+  sendProtocol(v, st.sendHex);
+}
+function syncTimeNow() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  sendProtocol(`时间 ${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`);
+}
+function toggleLoopSend() {
+  if (st.loopTimer) { clearInterval(st.loopTimer); st.loopTimer = null; }
+  if (document.getElementById("chkLoop").checked) {
+    const ms = Math.max(200, parseInt(document.getElementById("loopMs").value) || 1000);
+    st.loopTimer = setInterval(() => {
+      const v = document.getElementById("rawInput").value.trim() || "状态";
+      sendProtocol(v, st.sendHex);
+    }, ms);
+  }
+}
+
+function exportLogs() {
+  const lines = st.logs.map(l => `[${l.ts}] [${l.dir.toUpperCase()}] ${l.text}${l.hex ? " | HEX: " + l.hex : ""}`).join("\n");
+  const blob = new Blob([lines], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `stm32_serial_log_${new Date().toISOString().slice(0,10)}.txt`;
+  a.click();
+}
+
+async function scanPorts() {
+  if (!location.protocol.startsWith("http")) { pushLocalLog("sys", "运行 album_studio_server.py 后自动扫描实体 COM 端口"); return; }
+  try {
+    const r = await fetch("/api/ports"), j = await r.json(), sel = document.getElementById("selPort");
+    sel.innerHTML = j.ports.length ? "" : '<option value="">无可用串口</option>';
+    j.ports.forEach(p => { const o = document.createElement("option"); o.value = p.device; o.textContent = `${p.device} · ${p.desc.slice(0,16)}`; sel.appendChild(o); });
+    pushLocalLog("sys", `端口扫描完成，共发现 ${j.ports.length} 个串口`);
+  } catch (_) { pushLocalLog("err", "后端服务未响应"); }
+}
+
+async function toggleConnect() {
+  if (!location.protocol.startsWith("http")) { pushLocalLog("sys", "当前为本地预览模式，请通过 python album_studio_server.py 启动后端"); return; }
+  if (st.connected) {
+    await fetch("/api/disconnect", { method: "POST" });
+    st.connected = false; document.getElementById("btnConn").textContent = "连接串口"; return;
+  }
+  const port = document.getElementById("selPort").value, baud = parseInt(document.getElementById("selBaud").value);
+  const r = await fetch("/api/connect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ port, baud }) });
+  const j = await r.json();
+  if (j.ok) {
+    st.connected = true; document.getElementById("btnConn").textContent = "断开串口";
+    if (document.getElementById("chkAutoTime").checked) syncTimeNow();
+  } else pushLocalLog("err", j.error || "连接失败");
+}
+
+async function pollServer() {
+  if (!location.protocol.startsWith("http")) { st.uptimeSec++; updateMetricsUi(); return; }
+  try {
+    const r = await fetch("/api/metrics"), m = await r.json();
+    st.backendOnline = true;
+    st.connected = m.connected;
+    st.txBytes = m.tx_bytes; st.rxBytes = m.rx_bytes;
+    st.frames = m.tx_frames + m.rx_frames; st.mirrorFrames = m.mirror_frames;
+    st.uptimeSec = m.uptime_s;
+    document.getElementById("btnConn").textContent = m.connected ? "断开串口" : "连接串口";
+    document.getElementById("diagErr").textContent = m.last_error || "无";
+    if (m.mirror_payload_bytes) {
+      document.getElementById("mirRes").textContent = `${m.mirror_w} × ${m.mirror_h} px`;
+      document.getElementById("mirPayload").textContent = `载荷: ${m.mirror_payload_bytes.toLocaleString()} B`;
+      document.getElementById("mirTime").textContent = `解码耗时: ${m.mirror_decode_ms} ms`;
+    }
+    updateMetricsUi();
+
+    const lr = await fetch(`/api/logs?since=${st.logSince}`), lj = await lr.json();
+    if (lj.items && lj.items.length) {
+      st.logSince = lj.last_id;
+      lj.items.forEach(x => st.logs.push(x));
+      if (st.logs.length > 800) st.logs = st.logs.slice(-800);
+      renderStream();
+    }
+  } catch (_) {}
+}
+
+document.getElementById("rawInput").addEventListener("keydown", e => { if (e.key === "Enter") sendFromInput(); });
+
+drawDemoThumb();
+renderStream();
+updateMetricsUi();
+setInterval(pollServer, 1000);
+</script>
+</body>
+</html>

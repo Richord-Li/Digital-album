@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>STM32 Album Studio — 野火 F103 电子相册控制台</title>
+<style>
+  :root {
+    /* Apple Liquid Glass & HIG Semantic Tokens */
+    --ground: #f5f5f7;
+    --surface: #ffffff;
+    --surface-subtle: #fbfbfd;
+    --surface-hover: #f5f5f7;
+    --glass-nav: rgba(255, 255, 255, 0.78);
+    --glass-pill: rgba(255, 255, 255, 0.84);
+    --ink: #1d1d1f;
+    --ink-secondary: #6e6e73;
+    --ink-tertiary: #86868b;
+    --hairline: rgba(0, 0, 0, 0.07);
+    --hairline-strong: rgba(0, 0, 0, 0.12);
+    --accent: #0071e3;
+    --accent-hover: #0077ed;
+    --accent-tint: rgba(0, 113, 227, 0.09);
+    --live: #34c759;
+    --warn: #ff9500;
+    --danger: #ff3b30;
+    --danger-tint: rgba(255, 59, 48, 0.09);
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --radius-pill: 999px;
+
+    --shadow-surface: 0 2px 12px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.06);
+    --shadow-float: 0 12px 36px rgba(0, 0, 0, 0.09), 0 2px 8px rgba(0, 0, 0, 0.04);
+    --shadow-device: 0 28px 60px rgba(0, 0, 0, 0.16), 0 6px 18px rgba(0, 0, 0, 0.08);
+
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .tabular { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* ── App Shell ── */
+  .shell {
+    display: grid;
+    grid-template-rows: 56px 1fr auto;
+    height: 100vh;
+  }
+
+  /* ── Liquid Glass Top Bar (Only overlapping nav uses glass) ── */
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    background: var(--glass-nav);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .nav-brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .nav-title {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+  .nav-sub {
+    font-size: 12px;
+    color: var(--ink-secondary);
+    letter-spacing: -0.01em;
+  }
+
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ── Unified Controls ── */
+  .select, .input {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--hairline-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12.5px;
+    outline: none;
+    transition: border-color 0.18s var(--ease-spring), box-shadow 0.18s var(--ease-spring);
+  }
+  .select:focus, .input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-tint);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--hairline-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background-color 0.16s var(--ease-spring), border-color 0.16s var(--ease-spring), transform 0.12s var(--ease-spring), color 0.16s;
+  }
+  .btn:hover { background: var(--surface-hover); }
+  .btn:active { transform: scale(0.97); }
+  .btn svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.75; fill: none; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+  .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+  }
+  .btn-ghost:hover { background: rgba(0, 0, 0, 0.045); color: var(--ink); }
+
+  .btn-danger {
+    color: var(--danger);
+    border-color: rgba(255, 59, 48, 0.25);
+    background: var(--surface);
+  }
+  .btn-danger:hover { background: var(--danger-tint); border-color: rgba(255, 59, 48, 0.4); }
+
+  .btn-pill { border-radius: var(--radius-pill); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+  .btn-icon { width: 32px; padding: 0; }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 11px;
+    border-radius: var(--radius-pill);
+    background: rgba(0, 0, 0, 0.04);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+  }
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--ink-tertiary);
+  }
+  .live-dot.sim { background: var(--accent); }
+  .live-dot.on { background: var(--live); box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.2); }
+
+  /* ── Segmented Control (macOS native style) ── */
+  .segmented {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding: 2px;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.055);
+    gap: 2px;
+  }
+  .seg-item {
+    height: 26px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.18s var(--ease-spring);
+  }
+  .seg-item:hover { color: var(--ink); }
+  .seg-item.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.06);
+  }
+
+  /* ── Main Content Grid: 3 Unified Planes ── */
+  .main {
+    display: grid;
+    grid-template-columns: 288px 1fr 336px;
+    gap: 18px;
+    padding: 18px 24px 14px;
+    min-height: 0;
+  }
+
+  /* Unified White Surface (No fragmented cards inside) */
+  .surface-panel {
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-surface);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .surface-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .surface-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+  .surface-body {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .surface-body::-webkit-scrollbar { width: 6px; }
+  .surface-body::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.12); border-radius: 3px; }
+
+  /* ── Left: Unified List with Hairlines ── */
+  .search-wrap {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    gap: 8px;
+  }
+  .file-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .file-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--hairline);
+    cursor: pointer;
+    transition: background-color 0.14s;
+  }
+  .file-row:last-child { border-bottom: none; }
+  .file-row:hover { background: var(--surface-hover); }
+  .file-row.selected { background: var(--accent-tint); }
+  .file-row.selected .file-name { color: var(--accent); }
+
+  .file-swatch {
+    width: 30px; height: 38px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  }
+  .file-info { flex: 1; min-width: 0; }
+  .file-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-sub {
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    margin-top: 1px;
+  }
+  .surface-foot {
+    padding: 12px 16px;
+    border-top: 1px solid var(--hairline);
+    background: var(--surface-subtle);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ── BMP Converter Inside Left Panel ── */
+  .conv-wrap {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .dropzone {
+    border: 1.5px dashed var(--hairline-strong);
+    border-radius: var(--radius-md);
+    padding: 26px 14px;
+    text-align: center;
+    background: var(--surface-subtle);
+    cursor: pointer;
+    transition: border-color 0.18s, background-color 0.18s;
+  }
+  .dropzone:hover { border-color: var(--accent); background: var(--accent-tint); }
+  .dropzone-title { font-size: 13px; font-weight: 600; color: var(--ink); margin-top: 8px; }
+  .dropzone-sub { font-size: 12px; color: var(--ink-secondary); margin-top: 4px; }
+
+  /* ── Center: Pure Hardware Stage (Let the Artifact Lead) ── */
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 0;
+    padding: 4px 8px;
+  }
+  .stage-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .stage-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .stage-file-title {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+  }
+  .stage-specs {
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  /* Authentic Industrial Hardware Frame */
+  .device-shell {
+    position: relative;
+    padding: 14px 14px 18px;
+    border-radius: 22px;
+    background: linear-gradient(180deg, #2c2c2e 0%, #1c1c1e 100%);
+    box-shadow: var(--shadow-device), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .device-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px;
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.5);
+    letter-spacing: 0.02em;
+  }
+  .led-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: rgba(255, 255, 255, 0.65);
+  }
+  .led-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--live);
+    box-shadow: 0 0 8px var(--live);
+    transition: all 0.2s;
+  }
+  .lcd-viewport {
+    position: relative;
+    width: 240px;
+    height: 320px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+  #lcdCanvas {
+    display: block;
+    width: 240px;
+    height: 320px;
+    cursor: crosshair;
+  }
+  .lcd-glass-hud {
+    position: absolute;
+    left: 8px; right: 8px; bottom: 8px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    background: rgba(28, 28, 30, 0.68);
+    backdrop-filter: saturate(180%) blur(14px);
+    -webkit-backdrop-filter: saturate(180%) blur(14px);
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 10.5px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  /* Floating Liquid Glass Dock below Device */
+  .stage-dock {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-pill);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: var(--shadow-float);
+  }
+  .dock-divider {
+    width: 1px; height: 18px;
+    background: var(--hairline-strong);
+    margin: 0 2px;
+  }
+
+  /* ── Right: Unified Inspector Panel (Hairline Sections, Zero Nested Cards) ── */
+  .inspector-group {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .inspector-group:last-child { border-bottom: none; }
+  .group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .group-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .group-value {
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  .pill-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .pill-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .chip-btn {
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--hairline-strong);
+    background: var(--surface);
+    color: var(--ink-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.16s var(--ease-spring);
+  }
+  .chip-btn:hover { background: var(--surface-hover); color: var(--ink); }
+  .chip-btn:active { transform: scale(0.96); }
+  .chip-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+  /* Native Apple-style Slider */
+  input[type="range"] {
+    width: 100%;
+    height: 4px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  /* Swatches */
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 7px;
+  }
+  .swatch {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.16);
+    cursor: pointer;
+    transition: transform 0.16s var(--ease-spring), box-shadow 0.16s;
+  }
+  .swatch:hover { transform: scale(1.1); }
+  .swatch.active {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent);
+  }
+
+  /* ── Bottom Console Drawer (Compact by default, expandable) ── */
+  .console-bar {
+    background: var(--surface);
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+  }
+  .console-strip {
+    height: 40px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .console-preview {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .console-drawer {
+    display: none;
+    height: 150px;
+    border-top: 1px solid var(--hairline);
+    background: var(--surface-subtle);
+    flex-direction: column;
+  }
+  .console-drawer.open { display: flex; }
+  .term-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 24px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+  .log-row { display: flex; gap: 10px; }
+  .log-ts { color: var(--ink-tertiary); }
+  .log-dir { font-weight: 600; width: 26px; }
+  .log-tx { color: var(--accent); }
+  .log-rx { color: var(--ink); }
+  .log-sys { color: var(--ink-secondary); }
+  .log-err { color: var(--danger); }
+
+  .console-input-bar {
+    padding: 8px 24px;
+    border-top: 1px solid var(--hairline);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- 顶部液态玻璃导航栏 -->
+  <header class="nav">
+    <div class="nav-brand" style="align-items:center;gap:14px;">
+      <span class="nav-title">STM32 Album Studio</span>
+      <div class="segmented" role="navigation" aria-label="页面切换">
+        <a class="seg-item active" href="index.html" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;">相册工作台</a>
+        <a class="seg-item" href="serial_console.html" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;">串口后端</a>
+      </div>
+    </div>
+
+    <div class="nav-actions">
+      <div class="segmented" role="tablist" aria-label="运行模式">
+        <button class="seg-item active" id="modeSimBtn" onclick="setSimMode(true)">仿真演示</button>
+        <button class="seg-item" id="modeHwBtn" onclick="setSimMode(false)">实体串口</button>
+      </div>
+      <select class="select" id="selPort" style="width:136px;" aria-label="串口设备">
+        <option value="COM3">COM3 · CH340</option>
+      </select>
+      <select class="select tabular" id="selBaud" style="width:94px;" aria-label="波特率">
+        <option value="115200" selected>115200</option>
+        <option value="230400">230400</option>
+        <option value="460800">460800</option>
+        <option value="9600">9600</option>
+      </select>
+      <button class="btn btn-ghost btn-icon" onclick="scanPorts()" title="刷新串口" aria-label="刷新串口">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+      </button>
+      <button class="btn" onclick="syncTime()" title="同步 PC 系统时间至 FatFs">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+        校时
+      </button>
+      <button class="btn btn-primary btn-pill" id="btnConn" onclick="toggleConnect()">连接设备</button>
+      <div class="status-pill" aria-live="polite">
+        <span class="live-dot sim" id="connDot"></span>
+        <span id="connText">仿真就绪</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 三栏工作区 -->
+  <main class="main">
+    <!-- 左栏：统一白色面板（图库 / BMP 转换） -->
+    <aside class="surface-panel" aria-label="SD卡图库与转换工具">
+      <div class="surface-head">
+        <span class="surface-title">图库资源</span>
+        <div class="segmented" style="width:144px;">
+          <button class="seg-item active" id="tabFilesBtn" onclick="switchLeftTab('files')">SD 卡</button>
+          <button class="seg-item" id="tabConvBtn" onclick="switchLeftTab('conv')">BMP 转换</button>
+        </div>
+      </div>
+
+      <!-- Tab 1: SD 卡文件列表 -->
+      <div id="leftFiles" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+        <div class="search-wrap">
+          <input class="input" type="text" id="fileSearch" placeholder="搜索 BMP 文件..." oninput="renderFileList()" style="flex:1;" />
+          <button class="btn btn-icon" onclick="sendCmd('列表 0')" title="同步 SD 卡列表" aria-label="同步列表">
+            <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+        </div>
+        <div class="surface-body">
+          <div class="file-list" id="fileList"></div>
+        </div>
+        <div class="surface-foot">
+          <button class="btn btn-primary" style="flex:1;" onclick="cmdViewSelected()">显示到屏幕</button>
+          <button class="btn" onclick="cmdInfoSelected()">属性</button>
+          <button class="btn btn-danger btn-icon" onclick="cmdDeleteSelected()" title="删除文件" aria-label="删除文件">
+            <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 2: 24位 BMP 转换器 -->
+      <div id="leftConv" class="surface-body" style="display:none;">
+        <div class="conv-wrap">
+          <div class="dropzone" onclick="document.getElementById('fileInput').click()">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="color:var(--ink-secondary);">
+              <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>
+            </svg>
+            <div class="dropzone-title">导入任意图片转为 24 位 BMP</div>
+            <div class="dropzone-sub">自动适配 240×320 与 FatFs 8.3 短文件名</div>
+            <input type="file" id="fileInput" accept="image/*" style="display:none;" onchange="handleConvertFile(this.files[0])" />
+          </div>
+          <div class="row-between">
+            <span class="group-value">裁切方式</span>
+            <select class="select" id="convMode" style="width:140px;">
+              <option value="cover">居中裁切填满</option>
+              <option value="contain">保持比例留黑边</option>
+              <option value="stretch">拉伸至 240×320</option>
+            </select>
+          </div>
+          <div id="convResult" style="display:none;flex-direction:column;align-items:center;gap:10px;padding-top:8px;border-top:1px solid var(--hairline);">
+            <img id="convPreviewImg" alt="转换预览" style="width:120px;height:160px;border-radius:8px;border:1px solid var(--hairline-strong);object-fit:contain;background:#000;" />
+            <div id="convMeta" class="mono" style="font-size:11.5px;color:var(--ink-secondary);"></div>
+            <button class="btn btn-primary" style="width:100%;" onclick="downloadConvertedBmp()">导出标准 BMP</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 中栏：核心硬件展示舞台（让屏幕本身成为视觉焦点） -->
+    <section class="stage" aria-label="ILI9341 屏幕预览舞台">
+      <div class="stage-header">
+        <div class="stage-meta">
+          <h1 class="stage-file-title" id="stFile">pic1.bmp</h1>
+          <span class="stage-specs mono" id="stSummary">VIEWER · 原图 · 1.00×</span>
+        </div>
+        <div class="row">
+          <select class="select mono" id="mirrorScale" style="width:126px;" aria-label="镜像下采样档位">
+            <option value="1">1× 240×320</option>
+            <option value="2" selected>2× 120×160</option>
+            <option value="3">3× 80×106</option>
+            <option value="4">4× 60×80</option>
+          </select>
+          <button class="btn" onclick="cmdMirror()">
+            <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+            获取镜像
+          </button>
+          <button class="btn btn-icon" onclick="saveCanvasPng()" title="保存当前预览为 PNG" aria-label="保存当前预览">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 精密硬件屏外框 -->
+      <div class="device-shell">
+        <div class="device-top mono">
+          <span>ILI9341 · FSMC 8080</span>
+          <span class="led-indicator">
+            <span class="led-dot" id="ledBulb"></span>
+            <span id="ledText">READY</span>
+          </span>
+        </div>
+        <div class="lcd-viewport">
+          <canvas id="lcdCanvas" width="240" height="320"></canvas>
+          <div class="lcd-glass-hud mono">
+            <span id="osdLeft">0:pic1.bmp</span>
+            <span id="osdRight">240×320 · 24b</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部悬浮液态玻璃操作坞 -->
+      <div class="stage-dock">
+        <button class="btn btn-ghost btn-pill" onclick="sendCmd('上一张')" title="上一张 (←)">
+          <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+          上一张
+        </button>
+        <button class="btn btn-primary btn-pill" id="btnSlideToggle" onclick="toggleSlideshow()">
+          <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          幻灯片
+        </button>
+        <button class="btn btn-ghost btn-pill" onclick="sendCmd('下一张')" title="下一张 (→)">
+          下一张
+          <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <span class="dock-divider"></span>
+        <input class="input mono" type="text" id="shotName" value="sc_01.bmp" style="width:104px;height:28px;border-radius:999px;padding:0 12px;" aria-label="截屏文件名" />
+        <button class="btn btn-pill" onclick="cmdScreenshot()">
+          <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          截屏
+        </button>
+      </div>
+    </section>
+
+    <!-- 右栏：统一白色检查器面板（极细分割线，零碎片卡片） -->
+    <aside class="surface-panel" aria-label="图像与交互检查器">
+      <div class="surface-head">
+        <span class="surface-title">图像检查器</span>
+        <button class="btn btn-ghost btn-sm" onclick="sendCmd('状态')">刷新状态</button>
+      </div>
+      <div class="surface-body">
+        <!-- 1. 视觉特效 -->
+        <div class="inspector-group">
+          <div class="group-head">
+            <span class="group-label">视觉特效</span>
+            <span class="group-value" id="fxLabel">原图</span>
+          </div>
+          <div class="pill-grid-5" id="fxBtns">
+            <button class="chip-btn active" onclick="setEffect('原图', this)">原图</button>
+            <button class="chip-btn" onclick="setEffect('灰度', this)">灰度</button>
+            <button class="chip-btn" onclick="setEffect('反色', this)">反色</button>
+            <button class="chip-btn" onclick="setEffect('马赛克', this)">马赛克</button>
+            <button class="chip-btn" onclick="setEffect('缩略图', this)">缩略图</button>
+          </div>
+        </div>
+
+        <!-- 2. 缩放与视口平移 -->
+        <div class="inspector-group">
+          <div class="group-head">
+            <span class="group-label">缩放与平移</span>
+            <span class="group-value mono" id="zoomReadout">1.00×</span>
+          </div>
+          <div class="pill-grid-5" id="zoomBtns">
+            <button class="chip-btn mono" onclick="setZoom(0.25, this)">0.25×</button>
+            <button class="chip-btn mono" onclick="setZoom(0.5, this)">0.5×</button>
+            <button class="chip-btn mono active" onclick="setZoom(1.0, this)">1.0×</button>
+            <button class="chip-btn mono" onclick="setZoom(2.0, this)">2.0×</button>
+            <button class="chip-btn mono" onclick="setZoom(4.0, this)">4.0×</button>
+          </div>
+          <input type="range" id="zoomSlider" min="0.25" max="4.0" step="0.25" value="1.0" oninput="setZoom(parseFloat(this.value))" aria-label="缩放比例" />
+          <div class="row-between">
+            <span class="group-value">视口微调</span>
+            <div class="row" style="gap:4px;">
+              <button class="btn btn-sm btn-icon" onclick="panView(-20,0)" aria-label="向左平移">←</button>
+              <button class="btn btn-sm btn-icon" onclick="panView(0,-20)" aria-label="向上平移">↑</button>
+              <button class="btn btn-sm btn-icon" onclick="panView(0,20)" aria-label="向下平移">↓</button>
+              <button class="btn btn-sm btn-icon" onclick="panView(20,0)" aria-label="向右平移">→</button>
+              <button class="btn btn-sm" onclick="resetZoomPan()">复位</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 幻灯片与过渡 -->
+        <div class="inspector-group">
+          <div class="group-head">
+            <span class="group-label">幻灯片过渡</span>
+            <span class="group-value" id="transLabel">百叶窗</span>
+          </div>
+          <div class="row-between">
+            <div class="row">
+              <span class="group-value">间隔</span>
+              <input class="input mono" type="number" id="slideInterval" value="3" min="1" max="30" style="width:58px;height:28px;" />
+              <span class="group-value">秒</span>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm btn-primary" onclick="startSlideshow()">启动</button>
+              <button class="btn btn-sm" onclick="stopSlideshow()">停止</button>
+            </div>
+          </div>
+          <div class="pill-grid-3" id="transBtns">
+            <button class="chip-btn" onclick="setTrans('原图', this)">无过渡</button>
+            <button class="chip-btn" onclick="setTrans('右擦', this)">右擦</button>
+            <button class="chip-btn" onclick="setTrans('左擦', this)">左擦</button>
+            <button class="chip-btn" onclick="setTrans('上擦', this)">上擦</button>
+            <button class="chip-btn" onclick="setTrans('下擦', this)">下擦</button>
+            <button class="chip-btn active" onclick="setTrans('百叶窗', this)">百叶窗</button>
+          </div>
+        </div>
+
+        <!-- 4. 触摸涂鸦工作台 -->
+        <div class="inspector-group">
+          <div class="group-head">
+            <span class="group-label">涂鸦工作台</span>
+            <span class="group-value" id="grfState">未启用</span>
+          </div>
+          <div class="row">
+            <button class="btn btn-sm btn-primary" style="flex:1;" onclick="sendCmd('涂鸦')">进入涂鸦</button>
+            <button class="btn btn-sm" style="flex:1;" onclick="sendCmd('涂鸦 关')">保存并退出</button>
+          </div>
+          <div class="swatches" id="swatchBox" aria-label="画笔颜色"></div>
+          <div class="row-between">
+            <span class="group-value mono">粗细 <strong id="penSizeVal" style="color:var(--ink);">3px</strong></span>
+            <div class="segmented" style="width:116px;">
+              <button class="seg-item active" id="btnPenDown" onclick="setPenState(false)">落笔</button>
+              <button class="seg-item" id="btnPenUp" onclick="setPenState(true)">抬笔</button>
+            </div>
+          </div>
+          <input type="range" id="penSizeSlider" min="1" max="10" value="3" oninput="setPenSize(parseInt(this.value))" aria-label="画笔粗细" />
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 底部精简串口监视条（点击展开完整 GB2312 协议终端抽屉） -->
+  <footer class="console-bar">
+    <div class="console-strip">
+      <div class="row" style="gap:10px;min-width:0;flex:1;">
+        <button class="btn btn-ghost btn-sm" id="btnToggleDrawer" onclick="toggleDrawer()">
+          <svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          串口监视器
+        </button>
+        <span class="mono console-preview" id="lastLogPreview">USART1 · 115200-8N1 · GB2312 — 就绪</span>
+      </div>
+      <div class="row" style="gap:6px;">
+        <button class="btn btn-ghost btn-sm" onclick="sendCmd('状态')">状态</button>
+        <button class="btn btn-ghost btn-sm" onclick="sendCmd('信息')">信息</button>
+        <button class="btn btn-ghost btn-sm" onclick="sendCmd('帮助')">帮助</button>
+      </div>
+    </div>
+
+    <div class="console-drawer" id="consoleDrawer">
+      <div class="term-log" id="termBody"></div>
+      <div class="console-input-bar">
+        <span class="mono" style="color:var(--accent);font-weight:600;">&gt;</span>
+        <input class="input mono" type="text" id="cmdInput" style="flex:1;" placeholder="输入 GB2312 中文命令（如：特效 灰度 / 缩放 2.0 / 截屏 test.bmp），↑↓ 回溯历史..." />
+        <button class="btn btn-primary btn-sm" onclick="submitCmdInput()">发送</button>
+        <button class="btn btn-ghost btn-sm" onclick="clearTerm()">清空</button>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>
+const state = {
+  simMode: true,
+  connected: false,
+  logSince: 0,
+  mirrorTs: 0,
+  mode: "VIEWER",
+  files: [
+    { name: "pic1.bmp", size: 230454, theme: "sunset", date: "2026-11-26 20:15:00" },
+    { name: "pic2.bmp", size: 230454, theme: "aurora", date: "2026-11-26 20:16:12" },
+    { name: "wildfire.bmp", size: 230454, theme: "wildfire", date: "2026-11-26 20:18:40" },
+    { name: "1.bmp", size: 172854, theme: "cyber", date: "2026-11-26 20:20:05" },
+    { name: "grf_1.bmp", size: 230454, theme: "pop", date: "2026-11-26 21:05:30" },
+  ],
+  selectedIndex: 0,
+  effect: "原图",
+  zoom: 1.0,
+  panX: 0,
+  panY: 0,
+  trans: "百叶窗",
+  slideshowTimer: null,
+  graffitiActive: false,
+  penColorIdx: 0,
+  penSize: 3,
+  penUp: false,
+  drawing: false,
+  cmdHistory: [],
+  histPtr: -1,
+  convertedBmpB64: null,
+  convertedName: "img_01.bmp",
+};
+
+const PEN_COLORS = [
+  { name: "红", hex: "#ff3b30" },
+  { name: "绿", hex: "#34c759" },
+  { name: "蓝", hex: "#007aff" },
+  { name: "黄", hex: "#ffcc00" },
+  { name: "白", hex: "#ffffff" },
+  { name: "紫", hex: "#af52de" },
+  { name: "青", hex: "#32ade6" },
+  { name: "黑", hex: "#1d1d1f" },
+];
+
+const canvas = document.getElementById("lcdCanvas");
+const ctx = canvas.getContext("2d");
+const offscreen = document.createElement("canvas");
+offscreen.width = 240; offscreen.height = 320;
+const offCtx = offscreen.getContext("2d");
+const graffitiLayer = document.createElement("canvas");
+graffitiLayer.width = 240; graffitiLayer.height = 320;
+const grfCtx = graffitiLayer.getContext("2d");
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+}
+
+function addLog(dir, text) {
+  const body = document.getElementById("termBody");
+  const ts = new Date().toTimeString().slice(0, 8);
+  const tagMap = { tx: "TX", rx: "RX", sys: "SYS", err: "ERR" };
+  const row = document.createElement("div");
+  row.className = "log-row";
+  row.innerHTML = `<span class="log-ts">${ts}</span><span class="log-dir log-${dir}">${tagMap[dir]||dir}</span><span class="log-${dir}">${escapeHtml(text)}</span>`;
+  body.appendChild(row);
+  body.scrollTop = body.scrollHeight;
+  document.getElementById("lastLogPreview").textContent = `[${ts}] ${tagMap[dir]||dir}: ${text}`;
+}
+function clearTerm() { document.getElementById("termBody").innerHTML = ""; }
+function toggleDrawer() { document.getElementById("consoleDrawer").classList.toggle("open"); }
+
+function setLed(color, label) {
+  const b = document.getElementById("ledBulb");
+  b.style.background = color;
+  b.style.boxShadow = `0 0 8px ${color}`;
+  document.getElementById("ledText").textContent = label;
+}
+
+function drawSampleArtwork(c, theme) {
+  c.clearRect(0, 0, 240, 320);
+  if (theme === "sunset") {
+    const g = c.createLinearGradient(0, 0, 0, 320);
+    g.addColorStop(0, "#1c2541"); g.addColorStop(0.42, "#9d4edd"); g.addColorStop(0.72, "#ff7b54"); g.addColorStop(1, "#141b2d");
+    c.fillStyle = g; c.fillRect(0, 0, 240, 320);
+    c.fillStyle = "#fff1c1"; c.beginPath(); c.arc(120, 138, 38, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#2b193d";
+    c.beginPath(); c.moveTo(0, 228); c.lineTo(66, 168); c.lineTo(138, 224); c.lineTo(196, 178); c.lineTo(240, 218); c.lineTo(240, 320); c.lineTo(0, 320); c.fill();
+    c.fillStyle = "#141b2d";
+    c.beginPath(); c.moveTo(0, 260); c.lineTo(88, 206); c.lineTo(172, 254); c.lineTo(240, 214); c.lineTo(240, 320); c.lineTo(0, 320); c.fill();
+  } else if (theme === "aurora") {
+    const g = c.createLinearGradient(0, 0, 0, 320);
+    g.addColorStop(0, "#0b132b"); g.addColorStop(0.55, "#1b4332"); g.addColorStop(1, "#081c15");
+    c.fillStyle = g; c.fillRect(0, 0, 240, 320);
+    for (let i = 0; i < 5; i++) {
+      c.strokeStyle = i % 2 ? "rgba(82,183,136,0.45)" : "rgba(72,202,228,0.42)";
+      c.lineWidth = 14; c.beginPath();
+      c.moveTo(-10, 75 + i * 24);
+      c.bezierCurveTo(70, 30 + i * 16, 170, 145 + i * 14, 250, 72 + i * 22);
+      c.stroke();
+    }
+    c.fillStyle = "#fff";
+    for (let i = 0; i < 36; i++) c.fillRect((i * 53) % 236, (i * 29) % 175, 1.5, 1.5);
+  } else if (theme === "wildfire") {
+    c.fillStyle = "#121214"; c.fillRect(0, 0, 240, 320);
+    const rg = c.createRadialGradient(120, 150, 10, 120, 150, 110);
+    rg.addColorStop(0, "#ff9500"); rg.addColorStop(0.55, "#ff3b30"); rg.addColorStop(1, "#121214");
+    c.fillStyle = rg; c.fillRect(0, 0, 240, 320);
+    c.fillStyle = "#fff"; c.font = "600 22px -apple-system, sans-serif"; c.textAlign = "center";
+    c.fillText("WILDFIRE", 120, 150);
+    c.fillStyle = "rgba(255,255,255,0.75)"; c.font = "12px monospace";
+    c.fillText("STM32F103VET6", 120, 176);
+    c.textAlign = "left";
+  } else if (theme === "cyber") {
+    c.fillStyle = "#111827"; c.fillRect(0, 0, 240, 320);
+    c.strokeStyle = "rgba(255,255,255,0.12)"; c.lineWidth = 1;
+    for (let x = 0; x <= 240; x += 24) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 320); c.stroke(); }
+    for (let y = 0; y <= 320; y += 24) { c.beginPath(); c.moveTo(0, y); c.lineTo(240, y); c.stroke(); }
+    c.strokeStyle = "#0071e3"; c.lineWidth = 3;
+    c.beginPath(); c.arc(120, 150, 62, 0, Math.PI * 2); c.stroke();
+  } else {
+    c.fillStyle = "#1c1c1e"; c.fillRect(0, 0, 240, 320);
+    const cols = ["#007aff", "#34c759", "#ff9500", "#ff3b30", "#af52de"];
+    for (let i = 0; i < 9; i++) {
+      c.fillStyle = cols[i % cols.length];
+      c.globalAlpha = 0.82;
+      c.beginPath(); c.arc(48 + (i % 3) * 72, 72 + Math.floor(i / 3) * 86, 24, 0, Math.PI * 2); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+}
+
+function renderLcd() {
+  const cur = state.files[state.selectedIndex] || state.files[0];
+  if (!cur) return;
+  drawSampleArtwork(offCtx, cur.theme);
+
+  if (state.effect === "灰度" || state.effect === "反色") {
+    const img = offCtx.getImageData(0, 0, 240, 320);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (state.effect === "灰度") {
+        const y = Math.round(0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2]);
+        d[i] = d[i+1] = d[i+2] = y;
+      } else {
+        d[i] = 255 - d[i]; d[i+1] = 255 - d[i+1]; d[i+2] = 255 - d[i+2];
+      }
+    }
+    offCtx.putImageData(img, 0, 0);
+  } else if (state.effect === "马赛克") {
+    const img = offCtx.getImageData(0, 0, 240, 320);
+    const d = img.data;
+    const bs = 8;
+    for (let y = 0; y < 320; y += bs) {
+      for (let x = 0; x < 240; x += bs) {
+        const idx = (y * 240 + x) * 4;
+        const r = d[idx], g = d[idx+1], b = d[idx+2];
+        for (let dy = 0; dy < bs; dy++) {
+          for (let dx = 0; dx < bs; dx++) {
+            const p = ((y + dy) * 240 + (x + dx)) * 4;
+            d[p] = r; d[p+1] = g; d[p+2] = b;
+          }
+        }
+      }
+    }
+    offCtx.putImageData(img, 0, 0);
+  }
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, 240, 320);
+
+  if (state.effect === "缩略图") {
+    ctx.drawImage(offscreen, 60, 80, 120, 160);
+  } else {
+    ctx.save();
+    ctx.translate(120, 160);
+    ctx.scale(state.zoom, state.zoom);
+    ctx.translate(-120 - state.panX, -160 - state.panY);
+    ctx.drawImage(offscreen, 0, 0);
+    ctx.restore();
+  }
+  ctx.drawImage(graffitiLayer, 0, 0);
+
+  document.getElementById("stFile").textContent = cur.name;
+  document.getElementById("stSummary").textContent = `${state.mode} · ${state.effect} · ${state.zoom.toFixed(2)}×`;
+  document.getElementById("osdLeft").textContent = "0:" + cur.name;
+  document.getElementById("osdRight").textContent = state.graffitiActive
+    ? `涂鸦 · ${PEN_COLORS[state.penColorIdx].name} ${state.penSize}px`
+    : "240×320 · 24b";
+}
+
+function playTransitionAndRender() {
+  if (state.trans === "原图") { renderLcd(); return; }
+  let step = 0, total = 10;
+  const timer = setInterval(() => {
+    step++;
+    ctx.fillStyle = "#000";
+    if (state.trans === "右擦") ctx.fillRect(0, 0, (240 / total) * step, 320);
+    else if (state.trans === "左擦") ctx.fillRect(240 - (240 / total) * step, 0, (240 / total) * step, 320);
+    else if (state.trans === "下擦") ctx.fillRect(0, 0, 240, (320 / total) * step);
+    else if (state.trans === "上擦") ctx.fillRect(0, 320 - (320 / total) * step, 240, (320 / total) * step);
+    else { for (let y = 0; y < 320; y += 32) ctx.fillRect(0, y, 240, (32 / total) * step); }
+    if (step >= total) { clearInterval(timer); renderLcd(); }
+  }, 18);
+}
+
+function renderFileList() {
+  const kw = document.getElementById("fileSearch").value.trim().toLowerCase();
+  const box = document.getElementById("fileList");
+  box.innerHTML = "";
+  const swatches = {
+    sunset: "linear-gradient(145deg,#9d4edd,#ff7b54)",
+    aurora: "linear-gradient(145deg,#1b4332,#48cae4)",
+    wildfire: "linear-gradient(145deg,#ff3b30,#ff9500)",
+    cyber: "linear-gradient(145deg,#1d1d1f,#0071e3)",
+    pop: "linear-gradient(145deg,#007aff,#af52de)",
+  };
+  state.files.forEach((f, idx) => {
+    if (kw && !f.name.toLowerCase().includes(kw)) return;
+    const row = document.createElement("div");
+    row.className = "file-row" + (idx === state.selectedIndex ? " selected" : "");
+    row.onclick = () => { state.selectedIndex = idx; renderFileList(); };
+    row.ondblclick = () => { state.selectedIndex = idx; cmdViewSelected(); };
+    row.innerHTML = `
+      <div class="file-swatch" style="background:${swatches[f.theme] || '#e5e5ea'}"></div>
+      <div class="file-info">
+        <div class="file-name mono">${escapeHtml(f.name)}</div>
+        <div class="file-sub mono">${(f.size / 1024).toFixed(1)} KB · 24-bit BMP</div>
+      </div>
+    `;
+    box.appendChild(row);
+  });
+}
+
+function switchLeftTab(tab) {
+  document.getElementById("leftFiles").style.display = tab === "files" ? "flex" : "none";
+  document.getElementById("leftConv").style.display = tab === "conv" ? "block" : "none";
+  document.getElementById("tabFilesBtn").classList.toggle("active", tab === "files");
+  document.getElementById("tabConvBtn").classList.toggle("active", tab === "conv");
+}
+
+async function sendCmd(cmd) {
+  const clean = cmd.trim();
+  if (!clean) return;
+  if (!state.simMode && state.connected) {
+    try {
+      const r = await fetch("/api/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd: clean }),
+      });
+      const j = await r.json();
+      if (!j.ok) addLog("err", j.error || "发送失败");
+    } catch (e) { addLog("err", "后端通信失败: " + e.message); }
+    return;
+  }
+
+  addLog("tx", clean);
+  const parts = clean.split(/\s+/);
+  const head = parts[0], arg = parts.slice(1).join(" ");
+
+  if (head === "帮助") {
+    addLog("rx", "命令: 状态 列表 下一张 上一张 查看 信息 特效 缩放 幻灯片 截屏 删除 涂鸦 画笔 移动 过渡 镜像 时间 帮助");
+  } else if (head === "状态") {
+    const f = state.files[state.selectedIndex];
+    addLog("rx", `OK {"mode":"${state.mode.toLowerCase()}","file":"0:${f ? f.name : ''}","index":${state.selectedIndex},"total":${state.files.length},"trans":"${state.trans}"}`);
+  } else if (head === "列表") {
+    addLog("rx", `OK {"page":0,"total":${state.files.length},"files":[...]}`);
+  } else if (head === "上一张" || head === "下一张") {
+    state.selectedIndex = (state.selectedIndex + (head === "下一张" ? 1 : -1) + state.files.length) % state.files.length;
+    state.mode = "VIEWER"; grfCtx.clearRect(0, 0, 240, 320);
+    renderFileList(); playTransitionAndRender();
+    addLog("rx", `OK {"dir":"${head}","file":"${state.files[state.selectedIndex].name}"}`);
+  } else if (head === "查看" && arg) {
+    const i = state.files.findIndex(f => f.name === arg);
+    if (i >= 0) state.selectedIndex = i;
+    state.mode = "VIEWER"; state.effect = "原图"; state.zoom = 1.0; state.panX = 0; state.panY = 0;
+    grfCtx.clearRect(0, 0, 240, 320);
+    renderFileList(); renderLcd();
+    addLog("rx", `OK {"file":"${arg}"}`);
+  } else if (head === "信息") {
+    const f = state.files.find(x => x.name === arg) || state.files[state.selectedIndex];
+    if (f) addLog("rx", `OK {"file":"${f.name}","width":240,"height":320,"bpp":24,"size":${f.size},"date":"${f.date}"}`);
+  } else if (head === "特效" && arg) {
+    state.effect = arg; document.getElementById("fxLabel").textContent = arg; renderLcd();
+    addLog("rx", `OK {"effect":"${arg}"}`);
+  } else if (head === "缩放" && arg) {
+    state.zoom = Math.max(0.25, Math.min(4.0, parseFloat(arg) || 1.0));
+    state.mode = state.zoom === 1.0 ? "VIEWER" : "ZOOM_PAN";
+    document.getElementById("zoomReadout").textContent = state.zoom.toFixed(2) + "×";
+    document.getElementById("zoomSlider").value = state.zoom;
+    renderLcd(); addLog("rx", `OK {"zoom":${state.zoom.toFixed(2)}}`);
+  } else if (head === "过渡" && arg) {
+    state.trans = arg; document.getElementById("transLabel").textContent = arg;
+    addLog("rx", `OK {"transition":"${arg}"}`);
+  } else if (head === "截屏") {
+    const fn = arg || "sc_01.bmp";
+    setLed("#0071e3", "SAVING");
+    addLog("rx", "截屏中...");
+    setTimeout(() => {
+      setLed("#34c759", "SAVED");
+      if (!state.files.some(x => x.name === fn)) {
+        state.files.push({ name: fn, size: 230454, theme: state.files[state.selectedIndex].theme, date: new Date().toISOString().slice(0,19).replace("T"," ") });
+        renderFileList();
+      }
+      addLog("rx", `截屏已保存 0:${fn}`);
+    }, 320);
+  } else if (head === "时间" && arg) {
+    addLog("rx", `时间已同步 ${arg.slice(0,4)}-${arg.slice(4,6)}-${arg.slice(6,8)} ${arg.slice(8,10)}:${arg.slice(10,12)}:${arg.slice(12,14)}`);
+  } else if (head === "镜像") {
+    const sc = parseInt(arg) || 2;
+    addLog("rx", `镜像 ${Math.floor(240/sc)}×${Math.floor(320/sc)} 接收完成`);
+  } else if (head === "删除" && arg) {
+    state.files = state.files.filter(f => f.name !== arg);
+    if (state.selectedIndex >= state.files.length) state.selectedIndex = Math.max(0, state.files.length - 1);
+    renderFileList(); renderLcd(); addLog("rx", "已删除 " + arg);
+  } else if (head === "涂鸦") {
+    if (arg === "关") {
+      state.graffitiActive = false; state.mode = "VIEWER";
+      document.getElementById("grfState").textContent = "已保存";
+      renderLcd(); addLog("rx", "已保存 0:grf_2.bmp");
+    } else {
+      state.graffitiActive = true; state.mode = "GRAFFITI";
+      document.getElementById("grfState").textContent = "绘制中";
+      renderLcd(); addLog("rx", "已进入涂鸦模式");
+    }
+  } else {
+    addLog("rx", `OK ${clean}`);
+  }
+}
+
+function cmdViewSelected() { const f = state.files[state.selectedIndex]; if (f) sendCmd("查看 " + f.name); }
+function cmdInfoSelected() { const f = state.files[state.selectedIndex]; sendCmd(f ? "信息 " + f.name : "信息"); }
+function cmdDeleteSelected() { const f = state.files[state.selectedIndex]; if (f && confirm(`确认从 SD 卡永久删除 ${f.name}？`)) sendCmd("删除 " + f.name); }
+function setEffect(fx, btn) {
+  document.querySelectorAll("#fxBtns .chip-btn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  sendCmd("特效 " + fx);
+}
+function setZoom(val, btn) {
+  document.querySelectorAll("#zoomBtns .chip-btn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  document.getElementById("zoomReadout").textContent = val.toFixed(2) + "×";
+  document.getElementById("zoomSlider").value = val;
+  sendCmd("缩放 " + val.toFixed(2));
+}
+function panView(dx, dy) { state.panX += dx; state.panY += dy; renderLcd(); }
+function resetZoomPan() { state.panX = 0; state.panY = 0; setZoom(1.0, document.querySelectorAll("#zoomBtns .chip-btn")[2]); }
+function setTrans(tr, btn) {
+  document.querySelectorAll("#transBtns .chip-btn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  sendCmd("过渡 " + tr);
+}
+function startSlideshow() {
+  const sec = Math.max(1, Math.min(30, parseInt(document.getElementById("slideInterval").value) || 3));
+  sendCmd("幻灯片 " + sec);
+  state.mode = "SLIDESHOW";
+  document.getElementById("btnSlideToggle").textContent = "停止播放";
+  if (state.slideshowTimer) clearInterval(state.slideshowTimer);
+  if (state.simMode) {
+    state.slideshowTimer = setInterval(() => {
+      state.selectedIndex = (state.selectedIndex + 1) % state.files.length;
+      renderFileList(); playTransitionAndRender();
+    }, sec * 1000);
+  }
+}
+function stopSlideshow() {
+  if (state.slideshowTimer) { clearInterval(state.slideshowTimer); state.slideshowTimer = null; }
+  document.getElementById("btnSlideToggle").innerHTML = '<svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>幻灯片';
+  state.mode = "VIEWER"; sendCmd("幻灯片 关"); renderLcd();
+}
+function toggleSlideshow() { state.slideshowTimer ? stopSlideshow() : startSlideshow(); }
+function cmdScreenshot() {
+  let fn = document.getElementById("shotName").value.trim() || "sc_01.bmp";
+  if (!fn.toLowerCase().endsWith(".bmp")) fn += ".bmp";
+  sendCmd("截屏 " + fn);
+}
+function cmdMirror() { sendCmd("镜像 " + document.getElementById("mirrorScale").value); }
+function syncTime() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  sendCmd(`时间 ${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`);
+}
+function saveCanvasPng() {
+  const a = document.createElement("a");
+  a.href = canvas.toDataURL("image/png"); a.download = "stm32_lcd_preview.png"; a.click();
+}
+
+function initSwatches() {
+  const box = document.getElementById("swatchBox");
+  PEN_COLORS.forEach((c, idx) => {
+    const el = document.createElement("button");
+    el.className = "swatch" + (idx === 0 ? " active" : "");
+    el.style.background = c.hex;
+    el.title = c.name; el.setAttribute("aria-label", "画笔颜色 " + c.name);
+    el.onclick = () => {
+      state.penColorIdx = idx;
+      document.querySelectorAll(".swatch").forEach((s, i) => s.classList.toggle("active", i === idx));
+      sendCmd("画笔 颜色 " + c.name); renderLcd();
+    };
+    box.appendChild(el);
+  });
+}
+function setPenState(up) {
+  state.penUp = up;
+  document.getElementById("btnPenUp").classList.toggle("active", up);
+  document.getElementById("btnPenDown").classList.toggle("active", !up);
+  sendCmd(up ? "画笔 起" : "画笔 落");
+}
+function setPenSize(sz) {
+  state.penSize = sz; document.getElementById("penSizeVal").textContent = sz + "px";
+  sendCmd("画笔 粗细 " + sz); renderLcd();
+}
+
+canvas.addEventListener("pointerdown", e => { if (!state.graffitiActive || state.penUp) return; state.drawing = true; drawPoint(e); });
+canvas.addEventListener("pointermove", e => { if (!state.drawing || !state.graffitiActive || state.penUp) return; drawPoint(e); });
+window.addEventListener("pointerup", () => { state.drawing = false; });
+function drawPoint(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = Math.round((e.clientX - r.left) * (240 / r.width));
+  const y = Math.round((e.clientY - r.top) * (320 / r.height));
+  grfCtx.fillStyle = PEN_COLORS[state.penColorIdx].hex;
+  grfCtx.beginPath(); grfCtx.arc(x, y, state.penSize, 0, Math.PI * 2); grfCtx.fill();
+  renderLcd();
+}
+
+async function handleConvertFile(file) {
+  if (!file) return;
+  const mode = document.getElementById("convMode").value;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = 240; c.height = 320;
+      const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, 240, 320);
+      if (mode === "stretch") g.drawImage(img, 0, 0, 240, 320);
+      else {
+        const sr = img.width / img.height, dr = 240 / 320;
+        let dw = 240, dh = 320, dx = 0, dy = 0;
+        if ((mode === "cover" && sr > dr) || (mode === "contain" && sr < dr)) { dw = 320 * sr; dx = (240 - dw) / 2; }
+        else { dh = 240 / sr; dy = (320 - dh) / 2; }
+        g.drawImage(img, dx, dy, dw, dh);
+      }
+      const bmp = encodeCanvasToBmp24(c);
+      const base = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 6) || "img";
+      state.convertedName = (base + ".bmp").toLowerCase();
+      state.convertedBmpB64 = bytesToBase64(bmp);
+      document.getElementById("convPreviewImg").src = c.toDataURL("image/png");
+      document.getElementById("convMeta").textContent = `${state.convertedName} · 240×320 · ${(bmp.length/1024).toFixed(1)} KB`;
+      document.getElementById("convResult").style.display = "flex";
+      addLog("sys", `已生成标准 24 位 BMP: ${state.convertedName}`);
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+function encodeCanvasToBmp24(c) {
+  const w = c.width, h = c.height, d = c.getContext("2d").getImageData(0, 0, w, h).data;
+  const rowSize = Math.ceil((w * 3) / 4) * 4, pxBytes = rowSize * h;
+  const buf = new Uint8Array(54 + pxBytes), dv = new DataView(buf.buffer);
+  buf[0] = 0x42; buf[1] = 0x4D; dv.setUint32(2, 54 + pxBytes, true); dv.setUint32(10, 54, true);
+  dv.setUint32(14, 40, true); dv.setInt32(18, w, true); dv.setInt32(22, h, true);
+  dv.setUint16(26, 1, true); dv.setUint16(28, 24, true); dv.setUint32(34, pxBytes, true);
+  for (let y = 0; y < h; y++) {
+    const dst = 54 + (h - 1 - y) * rowSize;
+    for (let x = 0; x < w; x++) {
+      const si = (y * w + x) * 4, di = dst + x * 3;
+      buf[di] = d[si+2]; buf[di+1] = d[si+1]; buf[di+2] = d[si];
+    }
+  }
+  return buf;
+}
+function bytesToBase64(b) { let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+function downloadConvertedBmp() {
+  if (!state.convertedBmpB64) return;
+  const a = document.createElement("a"); a.href = "data:image/bmp;base64," + state.convertedBmpB64; a.download = state.convertedName; a.click();
+}
+
+function setSimMode(isSim) {
+  state.simMode = isSim;
+  document.getElementById("modeSimBtn").classList.toggle("active", isSim);
+  document.getElementById("modeHwBtn").classList.toggle("active", !isSim);
+  updateConnUi();
+  addLog("sys", isSim ? "已切换至仿真演示模式" : "已切换至实体串口模式");
+}
+function updateConnUi() {
+  const dot = document.getElementById("connDot"), txt = document.getElementById("connText");
+  dot.className = "live-dot";
+  if (state.simMode) { dot.classList.add("sim"); txt.textContent = "仿真就绪"; }
+  else if (state.connected) { dot.classList.add("on"); txt.textContent = document.getElementById("selPort").value; }
+  else { txt.textContent = "未连接"; }
+}
+async function scanPorts() {
+  if (!location.protocol.startsWith("http")) { addLog("sys", "运行 album_studio_server.py 后可扫描实体串口"); return; }
+  try {
+    const r = await fetch("/api/ports"), j = await r.json(), sel = document.getElementById("selPort");
+    sel.innerHTML = j.ports.length ? "" : '<option value="">无可用串口</option>';
+    j.ports.forEach(p => { const o = document.createElement("option"); o.value = p.device; o.textContent = `${p.device} · ${p.desc.slice(0,10)}`; sel.appendChild(o); });
+    addLog("sys", `检测到 ${j.ports.length} 个串口`);
+  } catch (_) { addLog("err", "未连接到本地串口服务"); }
+}
+async function toggleConnect() {
+  if (state.simMode) setSimMode(false);
+  if (state.connected) {
+    await fetch("/api/disconnect", { method: "POST" });
+    state.connected = false; document.getElementById("btnConn").textContent = "连接设备"; updateConnUi(); return;
+  }
+  const port = document.getElementById("selPort").value, baud = parseInt(document.getElementById("selBaud").value);
+  if (!port) { addLog("err", "请先选择有效串口"); return; }
+  try {
+    const r = await fetch("/api/connect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ port, baud }) });
+    const j = await r.json();
+    if (j.ok) { state.connected = true; document.getElementById("btnConn").textContent = "断开连接"; updateConnUi(); sendCmd("列表 0"); }
+    else addLog("err", j.error || "连接失败");
+  } catch (_) { addLog("err", "请先启动 album_studio_server.py"); }
+}
+async function pollBackend() {
+  if (!state.connected || state.simMode) return;
+  try {
+    const r = await fetch(`/api/logs?since=${state.logSince}`), j = await r.json();
+    state.logSince = j.last_id;
+    j.items.forEach(item => {
+      addLog(item.dir, item.text);
+      if (item.text.includes('"files"')) {
+        try {
+          const p = JSON.parse(item.text.slice(item.text.indexOf("{")));
+          state.files = (p.files || []).map((f, i) => ({ name: f.name, size: f.size, theme: ["sunset","aurora","wildfire","cyber","pop"][i % 5], date: "" }));
+          renderFileList();
+        } catch (_) {}
+      }
+    });
+    const mr = await fetch("/api/mirror"), mj = await mr.json();
+    if (mj.image && mj.ts > state.mirrorTs) {
+      state.mirrorTs = mj.ts;
+      const img = new Image(); img.onload = () => ctx.drawImage(img, 0, 0, 240, 320);
+      img.src = "data:image/png;base64," + mj.image;
+    }
+  } catch (_) {}
+}
+
+const cmdInput = document.getElementById("cmdInput");
+function submitCmdInput() {
+  const v = cmdInput.value.trim(); if (!v) return;
+  state.cmdHistory.push(v); state.histPtr = state.cmdHistory.length;
+  sendCmd(v); cmdInput.value = "";
+}
+cmdInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") submitCmdInput();
+  else if (e.key === "ArrowUp" && state.histPtr > 0) { state.histPtr--; cmdInput.value = state.cmdHistory[state.histPtr]; }
+  else if (e.key === "ArrowDown" && state.histPtr < state.cmdHistory.length - 1) { state.histPtr++; cmdInput.value = state.cmdHistory[state.histPtr]; }
+});
+
+initSwatches();
+renderFileList();
+renderLcd();
+addLog("sys", "STM32 Album Studio 已就绪 · SD 卡挂载成功（5 个 BMP 文件）");
+setInterval(pollBackend, 350);
+</script>
+</body>
+</html>
